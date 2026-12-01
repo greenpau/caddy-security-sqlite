@@ -1,0 +1,106 @@
+name: Test
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GOWORK: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: go.sum
+      - name: Resolve the released SQLite backend
+        shell: bash
+        run: |
+          module=github.com/greenpau/go-authcrunch-sqlite
+          go list -m -mod=readonly -json "$module" | jq -e '.Replace == null'
+          go mod download "$module"
+          git diff --exit-code HEAD -- go.mod go.sum
+      - name: Version and artifact identity
+        id: identity
+        shell: bash
+        run: |
+          version=$(make --no-print-directory version-check)
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            printf 'Tag must match VERSION (v%s)\n' "$version" >&2
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Verify the annotated release tag
+        if: github.ref_type == 'tag'
+        run: make release-verify
+      - name: Install pinned GoReleaser
+        uses: goreleaser/goreleaser-action@9c156ee8a17a598857849441385a2041ef570552 # v6.3.0
+        with:
+          distribution: goreleaser
+          version: v2.18.1
+          install-only: true
+      - name: Check GoReleaser configuration
+        run: goreleaser check
+      - name: Release automation tests
+        run: make test-release
+      - name: Vet
+        run: go vet -mod=readonly ./...
+      - name: Unit tests and coverage gate
+        id: unit
+        run: make test-unit
+      - name: Upload unit coverage and test evidence
+        if: always() && steps.unit.outcome != 'skipped' && steps.identity.outcome == 'success'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ${{ github.event.repository.name }}-unit-v${{ steps.identity.outputs.version }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          path: .coverage/unit/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Install the browser test runtime
+        if: success() || steps.unit.outcome == 'failure'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install browser certificate tools
+        if: success() || steps.unit.outcome == 'failure'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libnss3-tools
+          google-chrome --version
+      - name: End-to-end tests
+        if: success() || steps.unit.outcome == 'failure'
+        id: e2e
+        run: make test-e2e
+      - name: Upload end-to-end coverage and test evidence
+        if: always() && steps.e2e.outcome != 'skipped' && steps.identity.outcome == 'success'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ${{ github.event.repository.name }}-e2e-v${{ steps.identity.outputs.version }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          path: .coverage/e2e/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build companion Caddy
+        run: make check-bundle
+      - name: Verify the compiled backend version
+        shell: bash
+        run: |
+          module=github.com/greenpau/go-authcrunch-sqlite
+          version=$(go list -m -mod=readonly -f '{{.Version}}' "$module")
+          go version -m -json tmp/caddy-sqlite |
+            jq -e --arg path "$module" --arg version "$version" '
+              [.Deps[] | select(.Path == $path)] |
+              length == 1 and .[0].Version == $version and .[0].Replace == null'

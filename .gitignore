@@ -1,0 +1,10 @@
+/tmp/
+/coverage.out
+/.coverage/
+/bin/
+.DS_Store
+/caddy-sqlite
+/buildenv_*/
+/dist/
+/go.work
+/go.work.sum
