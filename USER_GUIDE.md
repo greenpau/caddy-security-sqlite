@@ -5,9 +5,9 @@ the SQLite adapters and their management subcommands. Choose compatible tags
 of both modules for a reproducible build.
 
 ```sh
-xcaddy build v2.11.7 \
-  --with github.com/greenpau/caddy-security@v1.8.0 \
-  --with github.com/greenpau/caddy-security-sqlite@v1.1.0 \
+xcaddy build v2.11.9 \
+  --with github.com/greenpau/caddy-security@v1.8.1 \
+  --with github.com/greenpau/caddy-security-sqlite@v1.1.1 \
   --output ./caddy-sqlite
 
 ./caddy-sqlite list-modules | grep -F .sqlite

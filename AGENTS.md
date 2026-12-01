@@ -10,6 +10,6 @@ Use [source-code-management](.codex/skills/source-code-management/SKILL.md) to p
 
 The adapters were extracted from Caddy Security v1.7.0, commit
 `3225a2b426889e4e1abe5101ee6261a50af8b47f`. Use the
-[host integration guidance](https://github.com/greenpau/caddy-security/blob/v1.8.0/.codex/skills/coding-directives/references/host-plugins.md)
+[host integration guidance](https://github.com/greenpau/caddy-security/blob/v1.8.1/.codex/skills/coding-directives/references/host-plugins.md)
 for the released host contract. Use [DEVELOPER.md](DEVELOPER.md) for build, test and
 release procedures and [USER_GUIDE.md](USER_GUIDE.md) for configuration.
